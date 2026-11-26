@@ -45,7 +45,7 @@ h2{font-size:17px;margin:22px 0 8px}
 .boxes{display:flex;gap:8px}
 .box{width:38px;height:38px;border-radius:9px;border:2px solid var(--ink);background:transparent;padding:0}
 .box.on{background:var(--yel);border-color:var(--yel);box-shadow:inset 0 0 0 3px var(--card)}
-.box.auto{cursor:default}
+.box.auto{cursor:default}.box.cur{position:relative;border-color:var(--yel)}.box.cur::after{content:'';position:absolute;inset:3px;border-radius:5px;border:2px solid var(--yel);box-sizing:border-box;background:repeating-linear-gradient(135deg,var(--yel) 0 3.5px,transparent 3.5px 7px)}
 .ctr{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0}
 .ctr+.ctr{border-top:1px solid var(--line)}
 .btn{border:0;border-radius:12px;background:var(--chip);color:var(--ink);font-weight:600;font-size:16px;line-height:1;font-family:inherit;min-height:46px;padding:0 16px}
@@ -123,7 +123,7 @@ body.noscroll h1{margin:2px 0 6px}body.noscroll .card{margin:6px 0}
 <script>
 {
 /* ================== utilitaires ================== */
-const APP_VERSION='1.2.2';const HR=3600e3, DAY=86400e3, KEY='jp-data-v1';
+const APP_VERSION='1.2.3';const HR=3600e3, DAY=86400e3, KEY='jp-data-v1';
 const pad=n=>String(n).padStart(2,'0');
 const fT=ms=>{const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())};
 const dk=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
@@ -562,13 +562,13 @@ function homeHTML(){const A=analyze(),now=A.now;let h='';
  else h+=`<div><b>Bienvenue.</b> Appuie sur DÉPART pour commencer ta journée.</div>`;
  h+='</div>';
  h+=`<div class="big2"><button class="bigb bdep ${A.open?'st-g':''}" id="bdep">DÉPART<small>${A.open?'en cours':'commencer'}</small></button><button class="bigb barr ${A.open?'st-r':'st-g'}" id="barr">ARRIVÉE<small>${A.open?'terminer':'—'}</small></button></div>`;
- const bx=(n,max,on,cls)=>Array.from({length:max},(_,i)=>`<button class="box ${i<on?'on':''} ${cls}" data-i="${i}" aria-label="case ${i+1}"></button>`).join('');
- h+=`<div class="card"><div class="ctr"><div><b>Conduite 10 h</b><div class="muted">${A.drv}/2 utilisées</div></div><div class="boxes" id="drvb">${bx(0,2,A.drv,'')}</div></div>
- <div class="ctr"><div><b>Repos réduits</b><div class="muted">${A.reduced}/3 · calcul automatique</div></div><div class="boxes">${bx(0,3,A.reduced,'auto')}</div></div></div>`;
+ const bx=(n,max,on,cls,cur=0)=>Array.from({length:max},(_,i)=>`<button class="box ${i<on-cur?'on':i<on?'cur':''} ${cls}" data-i="${i}" aria-label="case ${i+1}"></button>`).join('');
+ h+=`<div class="card"><div class="ctr"><div><b>Conduite 10 h</b><div class="muted">${A.drv}/2 utilisées</div></div><div class="boxes" id="drvb">${bx(0,2,A.drv,'',A.open?Math.min(A.drv,S.drv.filter(t=>t>=A.cycleStart&&t>=A.open.s).length):0)}</div></div>
+ <div class="ctr"><div><b>Repos réduits</b><div class="muted">${A.reduced}/3 · calcul automatique</div></div><div class="boxes">${bx(0,3,A.reduced,'auto',A.open&&A.open.s>=A.cycleStart&&now-A.open.s>13*HR&&A.reduced<=3?1:0)}</div></div></div>`;
  h+=`<button class="btn full" id="hweek" style="justify-content:space-between;display:flex;align-items:center">Repos hebdo${A.openDebts.length?`<span class="badge">${fDur(A.openDebts.reduce((s,d)=>s+d.h,0))}</span>`:''}<span class="sp"></span><span class="muted">${A.openDebts.length?'à rattraper':'à jour'} ›</span></button>`;
  return h}
 function homeMount(){$('bdep').onclick=openDepart;$('barr').onclick=()=>openArrivee();$('hcp').onclick=openCoupure;$('hweek').onclick=openWeekly;
- $('drvb').onclick=e=>{const b=e.target.closest('.box');if(!b)return;b.classList.contains('on')?rmDrv():addDrv()};
+ $('drvb').onclick=e=>{const b=e.target.closest('.box');if(!b)return;b.classList.contains('on')||b.classList.contains('cur')?rmDrv():addDrv()};
  const km=$('hkm');if(km)km.onclick=()=>{const d=new Date();openKm(d.getFullYear(),d.getMonth())};
  const w=$('hwk');if(w)w.onclick=()=>{const A=analyze();askWeekend(A.pendingWk[A.pendingWk.length-1])};
  }
