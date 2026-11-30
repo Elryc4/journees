@@ -81,7 +81,7 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--go);outlin
 .plrow{display:grid;grid-template-columns:1fr 64px 60px;gap:8px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
 .chip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:18px;padding:7px 12px;font-weight:600;font-size:14px;font-family:inherit}
-.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}.chip.qk{border:1.5px solid var(--go)}.chip.qk.on{border-color:var(--ink)}
 .sugg{display:flex;flex-direction:column;gap:2px;margin-top:4px}
 .sugg button{text-align:left;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 10px;font-size:15px;font-family:inherit;color:var(--ink)}
 .tog{display:flex;gap:8px;flex-wrap:wrap}
@@ -123,7 +123,7 @@ body.noscroll h1{margin:2px 0 6px}body.noscroll .card{margin:6px 0}
 <script>
 {
 /* ================== utilitaires ================== */
-const APP_VERSION='1.2.3';const HR=3600e3, DAY=86400e3, KEY='jp-data-v1';
+const APP_VERSION='1.2.4';const HR=3600e3, DAY=86400e3, KEY='jp-data-v1';
 const pad=n=>String(n).padStart(2,'0');
 const fT=ms=>{const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())};
 const dk=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
@@ -175,7 +175,7 @@ function removeAbsDay(a,k){S.absences=S.absences.filter(x=>x!==a);
 /* ================== analyse RSE ================== */
 function deadlineOf(ms){const d=new Date(ms);d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7)+28);return d.getTime()-60000}
 function wkAuto(r){const n=norm(r.a.ep&&r.a.ep.n);if(!n)return null;
- if(n==='depot'||(S.settings.depotNom&&n===norm(S.settings.depotNom)))return 'depot';
+ if(isDepot(r.a.ep))return 'depot';
  if(n==='domicile')return 'dom';return null}
 const wkStatus=r=>wkAuto(r)||S.wk[r.a.id]||null;
 function analyze(now=Date.now()){
@@ -295,8 +295,8 @@ function lastArr(){const sv=[...S.services].filter(s=>s.e).sort((a,b)=>b.e-a.e);
 function depotPlace(){return S.settings.depotNom?{n:S.settings.depotNom,d:S.settings.depotDep,p:'F'}:null}
 function domPlace(){return S.settings.domDep?{n:'Domicile',d:S.settings.domDep,p:'F'}:null}
 function quickPlaces(){const out=[],seen=new Set();const add=p=>{if(!p||!p.n)return;const k=norm(p.n);if(seen.has(k))return;seen.add(k);out.push(p)};
- add(lastArr());add(depotPlace());add(domPlace());
- [...S.places].sort((a,b)=>(b.t||0)-(a.t||0)).slice(0,6).forEach(add);return out.slice(0,7)}
+ const dp=depotPlace(),hp=domPlace();if(dp)add({...dp,qk:'dep'});if(hp)add({...hp,qk:'dom'});const la=lastArr();if(!(dp&&isDepot(la)))add(la);
+ [...S.places].filter(p=>!(dp&&isDepot(p))).sort((a,b)=>(b.t||0)-(a.t||0)).slice(0,6).forEach(add);return out.slice(0,7)}
 
 /* ================== composant lieu ================== */
 let _dv=null,_dvn=-1;function depVis(){if(_dvn===S.places.length&&_dv)return _dv;_dv={};for(const p of S.places)if(p.d)_dv[p.d]=(_dv[p.d]||0)+(p.c||1);_dvn=S.places.length;return _dv}
@@ -305,27 +305,28 @@ const xs=k=>(' '+k+' ').replace(/ ste /g,' sainte ').replace(/ st /g,' saint ').
 let GPOS=null;// {la,lo,t,com}
 function nearestCom(la,lo){comIndex();let c=null,cd=1e9;const gy=Math.round(la*4),gx=Math.round(lo*4);
  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++)for(const x of (GRID[(gy+i)+','+(gx+j)]||[])){const d=dist(la,lo,x[2],x[3]);if(d<cd){cd=d;c=x}}return c&&cd<30?c:null}
-let gpsWait=null;function startGPS(cb){if(GPOS&&Date.now()-GPOS.t<5*60000){if(!GPOS.com&&COM.length)GPOS.com=nearestCom(GPOS.la,GPOS.lo);cb&&cb(GPOS);return}
+let gpsWait=null;function startGPS(cb){if(!gpsOn())return;if(GPOS&&Date.now()-GPOS.t<5*60000){if(!GPOS.com&&COM.length)GPOS.com=nearestCom(GPOS.la,GPOS.lo);cb&&cb(GPOS);return}
  if(gpsWait){if(cb)gpsWait.push(cb);return}gpsWait=cb?[cb]:[];
  try{if(!navigator.geolocation){gpsWait=null;return}navigator.geolocation.getCurrentPosition(p=>{const la=p.coords.latitude,lo=p.coords.longitude;GPOS={la,lo,t:Date.now(),com:COM.length?nearestCom(la,lo):null};const w=gpsWait||[];gpsWait=null;w.forEach(f=>{try{f(GPOS)}catch(e){}})},()=>{gpsWait=null},{enableHighAccuracy:false,timeout:12000,maximumAge:180000})}catch(e){gpsWait=null}}
 function comOf(p){if(!p||!p.n||(p.p&&p.p!=='F'))return null;const k=norm(p.n);for(const c of COM)if(c[4]===k&&(!p.d||c[1]===p.d))return c;return null}
+const QKI={dom:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:5px"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>',dep:'<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-right:5px"><rect x="2" y="6" width="12" height="10"/><path d="M14 9h4l3 4v3h-7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>'};
 function placeHTML(px,p,gps){p=p||{};return `<div class="chips" id="${px}-c"></div>
 <div class="plrow"><label>Lieu<input id="${px}-n" autocomplete="off" autocorrect="off" value="${esc(p.n||'')}"></label>
 <label>Dép.<input id="${px}-d" inputmode="numeric" maxlength="3" value="${esc(p.d||'')}"></label>
 <label>Pays<input id="${px}-p" maxlength="3" autocapitalize="characters" value="${esc(p.p||'F')}"></label></div>
 <div id="${px}-ar"></div><div class="chips" id="${px}-gp" style="margin:6px 0 0"></div><div class="chips" id="${px}-alt" style="margin:6px 0 0"></div><div class="sugg" id="${px}-s"></div>
-${gps?`<div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="${px}-g">Position GPS</button><span class="muted" id="${px}-gs"></span></div>`:''}`}
+${gps&&gpsOn()?`<div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="${px}-g">Position GPS</button><span class="muted" id="${px}-gs"></span></div>`:''}`}
 function mountPlace(px,opt={}){const st={co:null,typed:false,aire:false};const N=$(px+'-n'),Dd=$(px+'-d'),Pp=$(px+'-p'),SG=$(px+'-s'),ALT=$(px+'-alt'),GP=$(px+'-gp');
  let auto=true;const set=p=>{const ar=$(px+'-ar');if(ar)ar.innerHTML='';N.value=p.n||'';Dd.value=p.d||'';Pp.value=p.p||'F';SG.innerHTML='';ALT.innerHTML='';GP.innerHTML='';auto=true;hl()};
  Dd.addEventListener('input',()=>{auto=false;ALT.innerHTML='';st.typed=true});
  const get=()=>({n:N.value.trim(),d:Dd.value.trim().toUpperCase(),p:(Pp.value.trim()||'F').toUpperCase()});
  const qp=quickPlaces();
  const hl=()=>{const n=norm(N.value);$(px+'-c').querySelectorAll('.chip[data-i]').forEach(b=>b.classList.toggle('on',norm(qp[+b.dataset.i].n)===n));const ab=$(px+'-aire');if(ab)ab.classList.toggle('on',st.aire)};
- $(px+'-c').innerHTML=`<button type="button" class="chip" id="${px}-aire">Aire</button>`+qp.map((p,i)=>`<button type="button" class="chip" data-i="${i}">${esc(p.n)}${p.d?' '+esc(p.d):''}</button>`).join('');
+ $(px+'-c').innerHTML=`<button type="button" class="chip" id="${px}-aire">Aire</button>`+qp.map((p,i)=>`<button type="button" class="chip ${p.qk?'qk':''}" data-i="${i}">${p.qk?QKI[p.qk]:''}${esc(p.n)}${p.d&&!p.qk?' '+esc(p.d):''}</button>`).join('');
  $(px+'-c').onclick=e=>{if(e.target.id===px+'-aire'){st.aire=!st.aire;N.value='';Dd.value='';SG.innerHTML='';ALT.innerHTML='';N.placeholder=st.aire?'Nom de l\'aire (ex. bouterne)':'';hl();N.focus();return}
   const b=e.target.closest('.chip[data-i]');if(b){st.aire=false;N.placeholder='';set(qp[+b.dataset.i]);st.co=null}};
  let found=[];
- const rank=()=>{const g=GPOS;if(g&&!g.com&&COM.length)g.com=nearestCom(g.la,g.lo);const gd=g&&g.com?g.com[1]:null;return {gd,g}};
+ const rank=()=>{const g=gpsOn()?GPOS:null;if(g&&!g.com&&COM.length)g.com=nearestCom(g.la,g.lo);const gd=g&&g.com?g.com[1]:null;return {gd,g}};
  const search=()=>{const raw=norm(N.value);const q=xs(raw);ALT.innerHTML='';if(q.length<(st.aire?1:2)){SG.innerHTML='';found=[];return}
   found=[];const seen=new Set();const dv=depVis();const {gd,g}=rank();
   const dd=c=>g?dist(g.la,g.lo,c[2],c[3]):0;
@@ -363,7 +364,7 @@ function mountPlace(px,opt={}){const st={co:null,typed:false,aire:false};const N
  // GPS en arrière-plan : ne remplit que si rien n'a été touché, sinon simple suggestion discrète
  const onPos=gp=>{if(!$(px+'-n'))return;st.co={lat:gp.la,lon:gp.lo};
   resolveGPS(gp.la,gp.lo).then(r=>{if(!r||!$(px+'-n'))return;const cur=get();
-   if(norm(cur.n)===norm(r.p.n)&&(cur.d||'')===(r.p.d||''))return;
+   if(norm(cur.n)===norm(r.p.n)&&(cur.d||'')===(r.p.d||''))return;if(isDepot(cur)&&isDepot(r.p))return;
    if(opt.fill&&!st.typed&&!cur.n){set(r.p);st.co={lat:gp.la,lon:gp.lo};return}
    if(opt.nochip||(document.activeElement===N&&N.value))return;
    GP.innerHTML=`<button type="button" class="chip" id="${px}-gpb">Près de toi : <b>${esc(plStr(r.p))}</b></button>`;
@@ -375,7 +376,7 @@ function mountPlace(px,opt={}){const st={co:null,typed:false,aire:false};const N
    const r=await resolveGPS(la,lo);if(!$(px+'-gs'))return;if(r){set(r.p);st.co={lat:la,lon:lo};$(px+'-gs').textContent='Trouvé ('+r.src+')'}else $(px+'-gs').textContent='Lieu non trouvé, choisis ou tape-le'},
    err=>{if($(px+'-gs'))$(px+'-gs').textContent=err.code===1?'GPS refusé, choisis ou tape le lieu':'GPS indisponible, choisis ou tape le lieu'},{enableHighAccuracy:false,timeout:10000,maximumAge:120000})}catch(e){gs.textContent='GPS indisponible ici'}};
  hl();return {get,set,co:()=>st.co}}
-async function farCheck(p,ms){const g=GPOS;if(!g||!p||!p.n||Date.now()-g.t>30*60000)return p;if(ms&&Date.now()-ms>HR)return p;const c=comOf(p);if(!c)return p;const d=dist(g.la,g.lo,c[2],c[3]);if(d<=100)return p;
+async function farCheck(p,ms){if(!gpsOn())return p;const g=GPOS;if(!g||!p||!p.n||Date.now()-g.t>30*60000)return p;if(ms&&Date.now()-ms>HR)return p;const c=comOf(p);if(!c)return p;const d=dist(g.la,g.lo,c[2],c[3]);if(d<=100)return p;
  const k=c[4];let alt=null,ad=1e9;for(const x of COM)if((x[4]===k||x[4].startsWith(k+' '))&&x!==c){const dd=dist(g.la,g.lo,x[2],x[3]);if(dd<ad){ad=dd;alt=x}}
  const btn=[{t:'Garder '+esc(plStr(p)),v:'keep',c:'pri'}];if(alt&&ad<=100)btn.unshift({t:'Mettre '+esc(alt[0])+' ('+alt[1]+')',v:'alt',c:'dark'});btn.push({t:'Corriger',v:'fix'});
  const v=await ask(esc(plStr(p))+' est à '+Math.round(d)+' km de toi','',btn);if(v==='alt')return {n:alt[0],d:alt[1],p:'F'};if(v==='fix')return null;return p}
@@ -406,7 +407,7 @@ function openDepart(){const A=analyze();const now=Date.now();
  ${dtHTML('d',now)}<div class="fg"><label>Lieu de départ</label>${placeHTML('dp',A.open?A.open.sp:(lastArr()||depotPlace()||{}),false)}</div><div class="fg"><label>Kilométrage (facultatif)<input id="dkm" type="number" inputmode="numeric" value="${esc(A.open&&A.open.kmS||'')}"></label></div>
  <div class="acts"><button class="btn" id="dx">Annuler</button><button class="btn pri" id="dok">Valider</button></div>`,(el,close)=>{
  const pre=A.open?A.open.sp:(lastArr()||depotPlace()||{});const pl=mountPlace('dp',{bg:true,nochip:true});$('dx').onclick=close;
- $('dok').onclick=async()=>{const ms=dtGet('d');if(!ms)return toast('Date ou heure manquante');let p=await fixAire(pl.get());if(!(norm(p.n)===norm(pre.n)&&(p.d||'')===(pre.d||''))){p=await farCheck(p,ms);if(!p)return}
+ $('dok').onclick=async()=>{const ms=dtGet('d');if(!ms)return toast('Date ou heure manquante');let p=await fixAire(pl.get());if(!(norm(p.n)===norm(pre.n)&&(p.d||'')===(pre.d||''))){p=await farCheck(p,ms);if(!p)return}p=depUnify(p);
   if(!(await absCheck(ms)))return;
   const A2=analyze();
   const kmv=$('dkm').value.trim();let prevS=null,newS=null;if(A2.open){A2.open.s=ms;A2.open.sp=p;A2.open.kmS=kmv}else{prevS=A2.last;
@@ -426,13 +427,13 @@ async function _askWeekend(r){const p=r.a.ep;const btns=[{t:'Week-end payé',v:'
 /* ================== ARRIVÉE ================== */
 function openArrivee(pre){const A=analyze();const now=typeof pre==='number'?pre:Date.now();const op=A.open;
  sheet(`<h3>Arrivée</h3>${op?`<p class="muted">Départ à ${fT(op.s)} (${fD(op.s)}) · ${esc(plStr(op.sp))}</p>`:`<div class="banner y">Aucun départ en cours : indique aussi le départ.</div>${dtHTML('ad',now-10*HR)}<div class="fg"><label>Lieu de départ</label>${placeHTML('ap',lastArr()||depotPlace()||{},false)}</div><h3 style="margin-top:14px">Arrivée</h3>`}
- ${dtHTML('a',now)}<div class="fg"><label>Lieu d'arrivée</label>${placeHTML('aa',{},true)}</div><div class="fg"><label>Kilométrage (facultatif)<input id="akm" type="number" inputmode="numeric" value="${esc(''||'')}"></label></div>
+ ${dtHTML('a',now)}<div class="fg"><label>Lieu d'arrivée</label>${placeHTML('aa',jourMode()?(depotPlace()||{}):{},true)}</div><div class="fg"><label>Kilométrage (facultatif)<input id="akm" type="number" inputmode="numeric" value="${esc(''||'')}"></label></div>
  <div class="acts"><button class="btn" id="ax">Annuler</button><button class="btn pri" id="aok">Valider</button></div>`,(el,close)=>{
  const pl=mountPlace('aa',{bg:true,fill:true});const pd=op?null:mountPlace('ap');$('ax').onclick=close;
- $('aok').onclick=async()=>{const ms=dtGet('a');if(!ms)return toast('Date ou heure manquante');let p=await fixAire(pl.get());p=await farCheck(p,ms);if(!p)return;
+ $('aok').onclick=async()=>{const ms=dtGet('a');if(!ms)return toast('Date ou heure manquante');let p=await fixAire(pl.get());p=await farCheck(p,ms);if(!p)return;p=depUnify(p);
   let svc=analyze().open;
   if(!svc){const ds=dtGet('ad');if(!ds)return toast('Heure de départ manquante');if(ds>=ms)return toast('Le départ doit être avant l\'arrivée');
-   if(!(await absCheck(ds)))return;svc={id:uid(),s:ds,sp:await fixAire(pd.get()),e:null,ep:null};S.services.push(svc);learnPlace(svc.sp)}
+   if(!(await absCheck(ds)))return;svc={id:uid(),s:ds,sp:depUnify(await fixAire(pd.get())),e:null,ep:null};S.services.push(svc);learnPlace(svc.sp)}
   else{if(ms<=svc.s)return toast('L\'arrivée doit être après le départ ('+fT(svc.s)+')');if(dk(ms)!==dk(svc.s)&&absOn(dk(ms))&&!(await absCheck(ms)))return}
   svc.e=ms;svc.ep=p;svc.kmE=$('akm').value.trim();learnPlace(p,pl.co());save();close();render();toast('Arrivée enregistrée à '+fT(ms));afterArrival(svc)}})}
 
@@ -575,7 +576,11 @@ function homeMount(){$('bdep').onclick=openDepart;$('barr').onclick=()=>openArri
 
 /* ================== PLEINS & LAVAGES ================== */
 let pm=new Date();pm=new Date(pm.getFullYear(),pm.getMonth(),1);
-const isDepot=p=>{const n=norm(p&&p.n);return n==='depot'||(S.settings.depotNom&&n===norm(S.settings.depotNom))};
+function depMatch(p){const n=norm(p&&p.n),dn=norm(S.settings.depotNom);if(!n||!dn)return false;const dd=String(S.settings.depotDep||'').toUpperCase();
+ if(p.d&&dd&&String(p.d).toUpperCase()!==dd)return false;if(p.p&&p.p!=='F')return false;return n===dn||n.startsWith(dn+' ')||dn.startsWith(n+' ')}
+function isDepot(p){if(!p||!p.n)return false;if(norm(p.n)==='depot')return true;if(depMatch(p))return true;try{const a=(S.aliases||[]).find(x=>norm(x.n)===norm(p.n));if(a&&depMatch(a.to))return true}catch(e){}return false}
+function depUnify(p){if(!p||!p.n||!S.settings.depotNom||!isDepot(p))return p;return {n:S.settings.depotNom,d:S.settings.depotDep||p.d||'',p:'F'}}
+const gpsOn=()=>S.settings.gps!==false;const jourMode=()=>S.settings.mode==='jour';
 function pleinDesc(x){const t=[];if(x.g.on)t.push('Gasoil '+(x.g.v?x.g.v+' L':'?'));if(x.n.on)t.push('GNR'+(x.n.v?' '+x.n.v+' L':''));if(x.a.on)t.push('AdBlue'+(x.a.v?' '+x.a.v+' L':''));return t.join(' · ')}
 function pleinsHTML(){const y=pm.getFullYear(),m=pm.getMonth();const inM=t=>{const d=new Date(t);return d.getFullYear()===y&&d.getMonth()===m};
  const P=S.pleins.filter(x=>inM(x.t)).sort((a,b)=>b.t-a.t),L=S.lavages.filter(x=>inM(x.t)).sort((a,b)=>b.t-a.t);
@@ -877,8 +882,8 @@ function doRestore(file){const rd=new FileReader();rd.onload=async()=>{let o;try
 
 /* ================== RÉGLAGES ================== */
 const SETF=[['nom','Nom (en-tête des récaps)',''],['societe','Société (en-tête fiche gasoil)',''],['tracteur','Immatriculation tracteur',''],['remorque','Immatriculation remorque',''],['depotNom','Dépôt : nom du lieu',''],['depotDep','Dépôt : département',''],['domDep','Domicile : département','']];
-function setFieldsHTML(pref){return SETF.map(([k,l,ex])=>`<div class="fg"><label>${l}<input id="s-${k}" ${k.endsWith('Dep')?'inputmode="numeric" maxlength="3"':''} autocapitalize="${k==='nom'||k==='societe'?'words':'characters'}" value="${esc(pref?(S.settings[k]||ex):S.settings[k])}"></label></div>`).join('')}
-const setFieldsGet=()=>{SETF.forEach(([k])=>{let v=$('s-'+k).value.trim();if(k!=='nom'&&k!=='depotNom'&&k!=='societe')v=v.toUpperCase();S.settings[k]=v});
+function setFieldsHTML(pref){const md=S.settings.mode==='jour';return `<div class="fg"><label>Type de service<select id="s-mode" style="margin-top:4px" onchange="if(this.value==='jour')document.getElementById('s-gps').checked=false"><option value="" ${md?'':'selected'}>Grand routier</option><option value="jour" ${md?'selected':''}>Journalier (retour au dépôt chaque soir)</option></select></label></div><div class="fg"><label class="row" style="gap:10px;align-items:center"><input type="checkbox" id="s-gps" style="width:22px;height:22px;min-height:0;margin:0" ${gpsOn()?'checked':''}><span>Utiliser la localisation (GPS)</span></label></div>`+SETF.map(([k,l,ex])=>`<div class="fg"><label>${l}<input id="s-${k}" ${k.endsWith('Dep')?'inputmode="numeric" maxlength="3"':''} autocapitalize="${k==='nom'||k==='societe'?'words':'characters'}" value="${esc(pref?(S.settings[k]||ex):S.settings[k])}"></label></div>`).join('')}
+const setFieldsGet=()=>{if($('s-mode')){S.settings.mode=$('s-mode').value;S.settings.gps=$('s-gps').checked}SETF.forEach(([k])=>{let v=$('s-'+k).value.trim();if(k!=='nom'&&k!=='depotNom'&&k!=='societe')v=v.toUpperCase();S.settings[k]=v});
  const im=S.settings.tracteur;S.trucks=S.trucks||[];if(im&&!S.trucks.length){const t=new Date();t.setHours(0,0,0,0);S.trucks.push({immat:im,since:t.getTime()})}};
 function truckChange(old,im){const last=S.trucks[S.trucks.length-1];if(!im||!last||last.immat===im)return;
  sheet(`<h3>Changement de tracteur</h3><p><b>${esc(old||last.immat)}</b> → <b>${esc(im)}</b></p><p class="muted">Nouveau camion : les compteurs du premier s'arrêtent à la date de bascule et ceux du nouveau commencent ce jour-là. Simple correction : on renomme juste le camion actuel.</p>
