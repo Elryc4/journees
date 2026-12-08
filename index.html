@@ -123,7 +123,7 @@ body.noscroll h1{margin:2px 0 6px}body.noscroll .card{margin:6px 0}
 <script>
 {
 /* ================== utilitaires ================== */
-const APP_VERSION='1.2.5';const HR=3600e3, DAY=86400e3, KEY='jp-data-v1';
+const APP_VERSION='1.2.6';const HR=3600e3, DAY=86400e3, KEY='jp-data-v1';
 const pad=n=>String(n).padStart(2,'0');
 const fT=ms=>{const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())};
 const dk=ms=>{const d=new Date(ms);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
@@ -195,7 +195,7 @@ function analyze(now=Date.now()){
   if(amp>15*HR)alerts.push('Amplitude de '+fDur(amp)+' ('+fD(a.s)+') : maximum 15 h');
   if(r&&r.done&&!r.weekly&&r.gap<9*HR)alerts.push('Repos de '+fDur(r.gap)+' après le '+fD(a.s)+' : minimum 9 h')}
  if(reduced>3)alerts.push(reduced+' repos réduits depuis le dernier repos hebdo : maximum 3');
- const drv=S.drv.filter(t=>t>=cycleStart).length;
+ const _w=new Date(now);_w.setHours(0,0,0,0);_w.setDate(_w.getDate()-((_w.getDay()+6)%7));const drvStart=_w.getTime();const drv=S.drv.filter(t=>t>=drvStart).length;
  const debts=[];
  for(const r of rests){if(!r.done)continue;
   if(r.weekly&&r.gap<45*HR){debts.push({r,h:45*HR-r.gap,deadline:deadlineOf(r.from),settled:null});continue}
@@ -205,7 +205,7 @@ function analyze(now=Date.now()){
  openDebts.forEach(d=>{if(now>d.deadline)alerts.push('Rattrapage de '+fDur(d.h)+' en retard (date limite '+fD(d.deadline)+')')});
  const weeklies=rests.filter(r=>r.weekly);
  const pendingWk=weeklies.filter(r=>r.done&&!wkStatus(r)&&r.to>now-14*DAY);
- return {sv,rests,cycleStart,last,open,reduced,alerts,drv,debts,openDebts,weeklies,pendingWk,now}}
+ return {sv,rests,cycleStart,drvStart,last,open,reduced,alerts,drv,debts,openDebts,weeklies,pendingWk,now}}
 
 /* ================== lieux & communes ================== */
 let COM=[], comState='absent';
@@ -507,7 +507,7 @@ function openService(s){const isNew=!s;s=s||{s:Date.now()-10*HR,sp:lastArr()||{}
 
 /* ================== dérogation conduite ================== */
 function addDrv(){const t=Date.now();S.drv.push(t);save();render();toast('Dérogation conduite 10 h ajoutée',()=>{S.drv=S.drv.filter(x=>x!==t);save();render()})}
-async function rmDrv(){const A=analyze();const mine=S.drv.filter(t=>t>=A.cycleStart).sort((a,b)=>b-a);if(!mine.length)return;
+async function rmDrv(){const A=analyze();const mine=S.drv.filter(t=>t>=A.drvStart).sort((a,b)=>b-a);if(!mine.length)return;
  if(await ask('Retirer une dérogation conduite ?','Dernière cochée le '+fD(mine[0])+' à '+fT(mine[0])+'.',[{t:'Retirer',v:true,c:'red'},{t:'Annuler',v:false}])){S.drv=S.drv.filter(x=>x!==mine[0]);save();render()}}
 
 /* ================== kilométrages mensuels ================== */
@@ -556,7 +556,11 @@ function homeHTML(){const A=analyze(),now=A.now;let h='';
   <div class="muted" style="margin-top:8px">Amplitude actuelle : <b>${fDur(amp)}</b></div>
   `}
  else if(A.last&&A.last.e){const g=now-A.last.e;
-  const cr=A.rests.find(r=>!r.done);if(cr&&cr.weekly)h+=`<div class="muted">Arrivé le ${fD(A.last.e)} à ${fT(A.last.e)} · ${esc(plStr(A.last.ep))}</div><div style="margin-top:6px"><b>Repos hebdo en cours : ${fDur(g)}</b></div>`;
+  const cr=A.rests.find(r=>!r.done);const nper=A.sv.filter(x=>x.e&&x.s>=A.cycleStart).length;
+  if((cr&&cr.weekly)||g>18*HR||nper>=6){const e=A.last.e,dbt=A.openDebts.length?A.openDebts[0].h:0;
+   h+=`<div class="muted">Arrivé le ${fD(e)} à ${fT(e)} · ${esc(plStr(A.last.ep))}</div>${cr&&cr.weekly?`<div style="margin-top:6px"><b>Repos hebdo en cours : ${fDur(g)}</b></div>`:''}
+   <div class="tiles" style="margin-top:8px"><div class="amp"><span>Repos 45 h</span><b>${JN[new Date(e+45*HR).getDay()]} ${fT(e+45*HR)}</b></div><div class="amp ${dbt?'nope':''}"><span>Repos 24 h</span><b>${JN[new Date(e+24*HR).getDay()]} ${fT(e+24*HR)}</b></div></div>
+   ${dbt?`<div class="muted" style="margin-top:8px">Pour rattraper ${fDur(dbt)} : repartir après <b>${JN[new Date(e+45*HR+dbt).getDay()]} ${fT(e+45*HR+dbt)}</b></div>`:''}`}
   else h+=`<div class="muted">Arrivé à ${fT(A.last.e)}${dk(A.last.e)!==dk(now)?' ('+fD(A.last.e)+')':''} · ${esc(plStr(A.last.ep))}</div>
   <div class="tiles" style="margin-top:8px"><div class="amp"><span>Repos 11 h</span><b>${fT(A.last.e+11*HR)}</b></div><div class="amp ${A.reduced-(A.last.e-A.last.s>13*HR?1:0)>=3?'nope':''}"><span>Repos 9 h</span><b>${fT(A.last.e+9*HR)}</b></div></div>
   ${A.openDebts.length?`<div class="muted" style="margin-top:8px">Pour rattraper ${fDur(A.openDebts[0].h)} : repartir après <b>${fT(A.last.e+11*HR+A.openDebts[0].h)}</b></div>`:''}`}
@@ -564,7 +568,7 @@ function homeHTML(){const A=analyze(),now=A.now;let h='';
  h+='</div>';
  h+=`<div class="big2"><button class="bigb bdep ${A.open?'st-g':''}" id="bdep">DÉPART<small>${A.open?'en cours':'commencer'}</small></button><button class="bigb barr ${A.open?'st-r':'st-g'}" id="barr">ARRIVÉE<small>${A.open?'terminer':'—'}</small></button></div>`;
  const bx=(n,max,on,cls,cur=0)=>Array.from({length:max},(_,i)=>`<button class="box ${i<on-cur?'on':i<on?'cur':''} ${cls}" data-i="${i}" aria-label="case ${i+1}"></button>`).join('');
- h+=`<div class="card"><div class="ctr"><div><b>Conduite 10 h</b><div class="muted">${A.drv}/2 utilisées</div></div><div class="boxes" id="drvb">${bx(0,2,A.drv,'',A.open?Math.min(A.drv,S.drv.filter(t=>t>=A.cycleStart&&t>=A.open.s).length):0)}</div></div>
+ h+=`<div class="card"><div class="ctr"><div><b>Conduite 10 h</b><div class="muted">${A.drv}/2 utilisées</div></div><div class="boxes" id="drvb">${bx(0,2,A.drv,'',A.open?Math.min(A.drv,S.drv.filter(t=>t>=A.drvStart&&t>=A.open.s).length):0)}</div></div>
  <div class="ctr"><div><b>Repos réduits</b><div class="muted">${A.reduced}/3 · calcul automatique</div></div><div class="boxes">${bx(0,3,A.reduced,'auto',A.open&&A.open.s>=A.cycleStart&&now-A.open.s>13*HR&&A.reduced<=3?1:0)}</div></div></div>`;
  h+=`<button class="btn full" id="hweek" style="justify-content:space-between;display:flex;align-items:center">Repos hebdo${A.openDebts.length?`<span class="badge">${fDur(A.openDebts.reduce((s,d)=>s+d.h,0))}</span>`:''}<span class="sp"></span><span class="muted">${A.openDebts.length?'à rattraper':'à jour'} ›</span></button>`;
  return h}
